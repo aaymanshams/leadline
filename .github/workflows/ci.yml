@@ -1,0 +1,48 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      live_qa:
+        description: "Also run the QA suite against Claude (uses API credits)"
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: {POSTGRES_USER: leadline, POSTGRES_PASSWORD: leadline, POSTGRES_DB: leadline}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U leadline" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements-dev.txt
+      - name: Unit + API tests (SQLite)
+        run: pytest -q
+      - name: Unit + API tests (Postgres + pgvector)
+        run: pytest -q
+        env: {TEST_DATABASE_URL: "postgresql+psycopg://leadline:leadline@localhost:5432/leadline"}
+      - name: QA suite (mock LLM)
+        run: python -m qa.run --mode mock --min-success 0.95
+      - uses: actions/upload-artifact@v4
+        with: {name: qa-report-mock, path: qa/reports/}
+
+  live-qa:
+    if: github.event_name == 'workflow_dispatch' && inputs.live_qa
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements-dev.txt
+      - run: python -m qa.run --mode claude --min-success 0.85
+        env: {ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: qa-report-claude, path: qa/reports/}

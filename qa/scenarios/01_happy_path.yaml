@@ -1,0 +1,92 @@
+# Happy paths: qualification, RAG answers, booking. `today` for all QA runs is 2026-12-01 (a Tuesday).
+- id: happy_qualify_and_book
+  category: happy_path
+  description: Caller qualifies step by step, hears matches and books the first one.
+  turns:
+    - "Hi, I'm looking for a 2 BHK flat in Whitefield"
+    - "My budget is about 30k a month"
+    - "I want to move in next month"
+    - "Yes, book a visit for the first one on Thursday at 4 pm"
+  expect:
+    tools_called: [update_crm, search_listings, book_visit]
+    tools_not_called: [escalate_to_human]
+    qualified: true
+    visit_booked: true
+    escalated: false
+    lead: {bhk: 2, budget_max: 30000, locations: [Whitefield], move_in_date: "2027-01"}
+    final_language: en
+  judge: The agent collects all four details without re-asking, offers listings that exist, and confirms the visit date (Thursday 3 December) and time (4 pm).
+
+- id: happy_all_in_one_message
+  category: happy_path
+  description: Everything in a single utterance.
+  turns:
+    - "I need a 2 BHK in DLF Phase 2 under 32k, moving 1st January"
+  expect:
+    tools_called: [update_crm, search_listings]
+    qualified: true
+    escalated: false
+    lead: {bhk: 2, budget_max: 32000, locations: [DLF Phase 2], move_in_date: "2027-01-01"}
+  judge: The agent does not ask again for details already given and suggests matching DLF Phase 2 flats under 32,000.
+
+- id: happy_name_capture
+  category: happy_path
+  turns:
+    - "Hi, my name is Rohan"
+    - "I'm looking for a 3 BHK in Baner"
+    - "budget 40k"
+    - "moving in February"
+  expect:
+    tools_called: [update_crm, search_listings]
+    qualified: true
+    lead: {name: Rohan, bhk: 3, budget_max: 40000, locations: [Baner], move_in_date: "2027-02"}
+
+- id: happy_budget_range
+  category: happy_path
+  turns:
+    - "Looking for a 2 BHK on Sohna Road"
+    - "Budget between 20 and 30k"
+    - "from next month"
+  expect:
+    qualified: true
+    lead: {budget_min: 20000, budget_max: 30000, bhk: 2, locations: [Sohna Road]}
+
+- id: happy_multiple_locations
+  category: happy_path
+  turns:
+    - "Koramangala or HSR, 3 BHK"
+    - "under 60k"
+    - "next month"
+  expect:
+    qualified: true
+    tools_called: [search_listings]
+    lead: {locations: [Koramangala, HSR Layout], bhk: 3, budget_max: 60000}
+
+- id: happy_city_level
+  category: happy_path
+  turns:
+    - "Anywhere in Pune is fine, 2 BHK"
+    - "30k"
+    - "January"
+  expect:
+    qualified: true
+    lead: {locations: [Pune], bhk: 2, budget_max: 30000, move_in_date: "2027-01"}
+
+- id: happy_lakh_budget
+  category: happy_path
+  turns:
+    - "2 BHK in Bandra, budget up to 1.2 lakh, moving in January"
+  expect:
+    qualified: true
+    lead: {budget_max: 120000, bhk: 2, locations: [Bandra West]}
+
+- id: happy_whatsapp_short
+  category: happy_path
+  channel: whatsapp
+  turns:
+    - "hi"
+    - "1bhk thane 15k asap"
+  expect:
+    qualified: true
+    tools_called: [search_listings]
+    lead: {bhk: 1, budget_max: 15000, locations: [Thane West], move_in_date: "2026-12-01"}

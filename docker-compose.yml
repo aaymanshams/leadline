@@ -1,0 +1,63 @@
+# docker compose up --build            -> API :8000, mock CRM :8001, Postgres+pgvector :5432
+# docker compose --profile load up     -> also starts Locust UI on :8089
+x-db-url: &db_url postgresql+psycopg://leadline:leadline@postgres:5432/leadline
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: leadline
+      POSTGRES_PASSWORD: leadline
+      POSTGRES_DB: leadline
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leadline"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  crm:
+    build: .
+    command: uvicorn crm.main:app --host 0.0.0.0 --port 8001
+    environment:
+      CRM_DATABASE_URL: *db_url
+      CRM_WEBHOOK_SECRET: ${CRM_WEBHOOK_SECRET:-dev-secret}
+    ports: ["8001:8001"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: *db_url
+      CRM_WEBHOOK_URL: http://crm:8001/webhook/leads
+      CRM_WEBHOOK_SECRET: ${CRM_WEBHOOK_SECRET:-dev-secret}
+      LLM_MODE: ${LLM_MODE:-claude}
+      EMBEDDER: ${EMBEDDER:-minilm}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports: ["8000:8000"]
+    volumes: [models:/models]
+    depends_on:
+      postgres: {condition: service_healthy}
+      crm: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  locust:
+    build: .
+    profiles: [load]
+    command: locust -f loadtest/locustfile.py --host http://api:8000
+    ports: ["8089:8089"]
+    depends_on:
+      api: {condition: service_healthy}
+
+volumes:
+  pgdata:
+  models:

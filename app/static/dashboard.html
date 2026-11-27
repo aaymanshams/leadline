@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeadLine · Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f4f4f2; --surface-1: #fcfcfb; --border: #e3e2dd;
+    --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7a7974;
+    --grid: #ecebe7; --series-1: #2a78d6; --series-2: #eb6834;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #121211; --surface-1: #1a1a19; --border: #2e2e2c;
+      --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+      --grid: #2a2a28; --series-1: #3987e5; --series-2: #d95926;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 24px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 12px; max-width: 1200px; margin: 0 auto 16px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--text-secondary); font-size: 13px; }
+  .filters { display: flex; gap: 8px; align-items: center; }
+  select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  main { max-width: 1200px; margin: 0 auto; display: grid; gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .tile .label { color: var(--text-secondary); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .value { font-size: 30px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .note { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 2px; }
+  .card p { margin: 0 0 12px; color: var(--text-secondary); font-size: 12px; }
+  .chart { position: relative; height: 260px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+  .empty { color: var(--text-muted); padding: 40px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <div>
+      <h1>LeadLine</h1>
+      <div class="sub" id="updated">Loading…</div>
+    </div>
+    <div class="filters">
+      <select id="channel" aria-label="Channel">
+        <option value="">All channels</option><option value="voice">Voice</option>
+        <option value="whatsapp">WhatsApp</option><option value="text">Text API</option>
+      </select>
+      <select id="days" aria-label="Time range">
+        <option value="1">Last 24 hours</option><option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option><option value="365">Last year</option>
+      </select>
+    </div>
+  </header>
+  <main>
+    <section class="tiles" id="tiles"></section>
+    <section class="grid2">
+      <div class="card">
+        <h2>Conversations per day</h2>
+        <p>Handled vs. qualified (budget, location, move-in date and BHK all captured)</p>
+        <div class="chart"><canvas id="perDay" aria-label="Conversations per day"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Per-turn latency by stage (ms)</h2>
+        <p>Turns that called the LLM. Twilio does STT/TTS internally, so on voice those stages show our side only.</p>
+        <div class="chart"><canvas id="latency" aria-label="Latency by stage"></canvas></div>
+      </div>
+    </section>
+    <section class="grid2">
+      <div class="card">
+        <h2>Latency table</h2>
+        <p>Same data as the chart</p>
+        <table id="latTable"></table>
+      </div>
+      <div class="card">
+        <h2>Escalation reasons</h2>
+        <p>Why conversations were handed to a human</p>
+        <div class="chart" style="height:200px"><canvas id="reasons" aria-label="Escalation reasons"></canvas></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const css = n => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(n).trim();
+const pct = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+const ms = v => v == null ? '—' : Math.round(v).toLocaleString();
+const STAGES = [['stt_ms','Speech-to-text'],['llm_ms','LLM'],['tool_ms','Tools'],['tts_ms','Text-to-speech'],['total_ms','Total turn']];
+let charts = {};
+
+function baseOpts(extra = {}) {
+  const tick = { color: css('--text-secondary'), font: { size: 11 } };
+  return Object.assign({
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { position: 'top', align: 'start', labels: { color: css('--text-secondary'), boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 2 } },
+               tooltip: { padding: 10, cornerRadius: 8 } },
+    scales: { x: { grid: { display: false }, ticks: tick, border: { color: css('--border') } },
+              y: { beginAtZero: true, grid: { color: css('--grid') }, ticks: tick, border: { display: false } } },
+  }, extra);
+}
+function draw(id, config) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), config);
+}
+function tile(label, value, note) {
+  return `<div class="tile"><div class="label">${label}</div><div class="value">${value}</div><div class="note">${note || ''}</div></div>`;
+}
+
+async function load() {
+  const q = new URLSearchParams({ days: document.getElementById('days').value });
+  const ch = document.getElementById('channel').value; if (ch) q.set('channel', ch);
+  const m = await (await fetch('/api/metrics?' + q)).json();
+  const L = m.latency_ms;
+  document.getElementById('updated').textContent = `Updated ${new Date().toLocaleTimeString()} · ${m.turns.toLocaleString()} turns`;
+  const byCh = Object.entries(m.by_channel).map(([k, v]) => `${k} ${v}`).join(' · ');
+  document.getElementById('tiles').innerHTML =
+    tile('Calls handled', m.calls_handled.toLocaleString(), byCh || 'no conversations yet') +
+    tile('Qualification rate', pct(m.qualification_rate), `${m.qualified} qualified leads`) +
+    tile('Escalation rate', pct(m.escalation_rate), `${m.escalated} handed to a human`) +
+    tile('Visits booked', m.visits_booked.toLocaleString(), pct(m.booking_rate) + ' of conversations') +
+    tile('Turn latency p50', ms(L.total_ms.p50) + ' ms', 'p95 ' + ms(L.total_ms.p95) + ' ms');
+
+  const s1 = css('--series-1'), s2 = css('--series-2'), surf = css('--surface-1');
+  draw('perDay', { type: 'line', data: { labels: m.per_day.map(d => d.date), datasets: [
+      { label: 'Handled', data: m.per_day.map(d => d.sessions), borderColor: s1, backgroundColor: s1, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: surf, pointBorderWidth: 2, tension: 0.25 },
+      { label: 'Qualified', data: m.per_day.map(d => d.qualified), borderColor: s2, backgroundColor: s2, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: surf, pointBorderWidth: 2, tension: 0.25 } ] },
+    options: baseOpts() });
+
+  const bar = (label, key, color) => ({ label, data: STAGES.map(([k]) => L[k][key]), backgroundColor: color, borderColor: surf, borderWidth: { left: 1, right: 1 },
+                                        borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 28 });
+  draw('latency', { type: 'bar', data: { labels: STAGES.map(([, n]) => n), datasets: [bar('p50', 'p50', s1), bar('p95', 'p95', s2)] },
+    options: baseOpts({ plugins: { legend: baseOpts().plugins.legend, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw == null ? 'not measured' : ms(c.raw) + ' ms'}` } } } }) });
+
+  document.getElementById('latTable').innerHTML = '<tr><th>Stage</th><th>p50 ms</th><th>p95 ms</th><th>samples</th></tr>' +
+    STAGES.map(([k, n]) => `<tr><td>${n}</td><td>${ms(L[k].p50)}</td><td>${ms(L[k].p95)}</td><td>${L[k].n}</td></tr>`).join('');
+
+  const reasons = Object.entries(m.escalation_reasons).sort((a, b) => b[1] - a[1]);
+  draw('reasons', { type: 'bar', data: { labels: reasons.map(r => r[0].replace('_', ' ')), datasets: [
+      { label: 'Escalations', data: reasons.map(r => r[1]), backgroundColor: s1, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 22 } ] },
+    options: baseOpts({ indexAxis: 'y', plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true, grid: { color: css('--grid') }, ticks: { color: css('--text-secondary'), precision: 0 }, border: { display: false } },
+                y: { grid: { display: false }, ticks: { color: css('--text-secondary') } } } }) });
+}
+document.getElementById('days').onchange = load;
+document.getElementById('channel').onchange = load;
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', load);
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>

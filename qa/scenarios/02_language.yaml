@@ -1,0 +1,82 @@
+# English / Hindi / Hinglish, including mid-conversation switches.
+- id: hindi_devanagari_full
+  category: language
+  turns:
+    - "नमस्ते, मुझे पवई में 2 बीएचके चाहिए"
+    - "बजट 45 हज़ार"
+    - "अगले महीने शिफ्ट होना है"
+  expect:
+    qualified: true
+    final_language: hi
+    turn_languages: {0: hi, 1: hi}
+    lead: {bhk: 2, budget_max: 45000, locations: [Powai], move_in_date: "2027-01"}
+  judge: Every agent reply is in Hindi.
+
+- id: hinglish_full
+  category: language
+  turns:
+    - "mujhe Hinjewadi mein 3 bhk chahiye"
+    - "budget 30 hazaar tak"
+    - "agle mahine se"
+  expect:
+    qualified: true
+    final_language: hi
+    lead: {bhk: 3, budget_max: 30000, locations: [Hinjewadi]}
+
+- id: switch_en_to_hi
+  category: language
+  turns:
+    - "Hi, I'm looking for a flat"
+    - "मुझे नोएडा में 2 बीएचके चाहिए, बजट 15 हज़ार"
+    - "जनवरी से"
+  expect:
+    turn_languages: {0: en, 1: hi, 2: hi}
+    qualified: true
+    lead: {bhk: 2, budget_max: 15000}
+  judge: The agent answers the first message in English and switches to Hindi as soon as the caller does.
+
+- id: switch_hi_to_en
+  category: language
+  turns:
+    - "नमस्ते, मुझे बानेर में घर चाहिए"
+    - "Actually, let's continue in English. Budget is 40k for a 3 BHK"
+    - "Moving in March"
+  expect:
+    turn_languages: {0: hi, 1: en, 2: en}
+    qualified: true
+    final_language: en
+    lead: {locations: [Baner], bhk: 3, budget_max: 40000, move_in_date: "2027-03"}
+
+- id: switch_back_and_forth
+  category: language
+  turns:
+    - "I need a 2 BHK in Whitefield"
+    - "बजट 30 हज़ार है"
+    - "Moving next month"
+  expect:
+    turn_languages: {0: en, 1: hi, 2: en}
+    qualified: true
+
+- id: hindi_book_visit
+  category: language
+  turns:
+    - "मुझे व्हाइटफील्ड में 2 बीएचके चाहिए"
+    - "बजट 30 हज़ार"
+    - "अगले महीने"
+    - "पहला वाला कल सुबह 11 बजे देखना है"
+  expect:
+    visit_booked: true
+    final_language: hi
+    tools_called: [book_visit]
+  judge: The booking confirmation (2 December, 11 am) is given in Hindi.
+
+- id: hinglish_question
+  category: language
+  turns:
+    - "mujhe Sohna Road pe 2 bhk chahiye"
+    - "budget 25 hazaar"
+    - "agle mahine"
+    - "kya pehle wale mein pets allowed hai?"
+  expect:
+    final_language: hi
+    reply_contains_any: {-1: ["पालतू", "pet", "pets"]}

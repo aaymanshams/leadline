@@ -1,0 +1,3 @@
+# Multilingual sentence embeddings for RAG (English + Hindi). Optional:
+# without it, EMBEDDER=hash uses a dependency-free hashing embedder.
+sentence-transformers>=3.0

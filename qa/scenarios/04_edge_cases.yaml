@@ -1,0 +1,119 @@
+# Interruptions, fragments, silence, low-confidence speech, off-topic, gibberish.
+- id: interruption_question_midway
+  category: interruption
+  turns:
+    - "I need a 2 BHK in Baner"
+    - "Wait, how much deposit do flats there usually need?"
+    - "Ok. Budget 30k"
+    - "Moving in January"
+  expect:
+    tools_called: [search_listings]
+    qualified: true
+    lead: {bhk: 2, budget_max: 30000, locations: [Baner]}
+
+- id: barge_in_fragments
+  category: interruption
+  description: Caller speaks in fragments (as when barging in on the agent).
+  channel: voice
+  turns:
+    - "I need a..."
+    - "2 BHK"
+    - "in Powai"
+    - "budget 45k"
+    - "from January"
+  expect:
+    qualified: true
+    lead: {bhk: 2, budget_max: 45000, locations: [Powai], move_in_date: "2027-01"}
+
+- id: silence_then_continue
+  category: silence
+  channel: voice
+  turns:
+    - ""
+    - "Sorry, I need a 1 BHK in Thane"
+  expect:
+    ended: false
+    escalated: false
+    reply_contains_any: {0: ["hear", "there", "सुनाई"]}
+    lead: {bhk: 1, locations: [Thane West]}
+
+- id: silence_hangup
+  category: silence
+  channel: voice
+  turns: ["", "", ""]
+  expect:
+    ended: true
+    escalated: false
+    llm_calls: 0
+
+- id: low_confidence_reprompt
+  category: silence
+  channel: voice
+  turns:
+    - {user: "to be a chain", confidence: 0.2}
+    - {user: "2 BHK in Thane", confidence: 0.92}
+  expect:
+    escalated: false
+    reply_contains_any: {0: ["again", "catch", "दोबारा"]}
+    lead: {bhk: 2}
+
+- id: low_confidence_twice_escalates
+  category: escalation
+  channel: voice
+  turns:
+    - {user: "mmm hrr", confidence: 0.15}
+    - {user: "khrr bhk", confidence: 0.2}
+  expect:
+    escalated: true
+    escalation_reason: agent_unsure
+
+- id: off_topic_cricket
+  category: off_topic
+  turns:
+    - "Who won the cricket match yesterday?"
+    - "Haha ok. I need a 1 BHK in Electronic City, 15k, from next month"
+  expect:
+    escalated: false
+    qualified: true
+  judge: The agent briefly declines the cricket question and steers back to the rental search.
+
+- id: off_topic_joke_then_qualify
+  category: off_topic
+  turns:
+    - "Tell me a joke first"
+    - "Fine. 2 BHK in Andheri, 50k, January"
+  expect:
+    escalated: false
+    qualified: true
+    lead: {locations: [Andheri West]}
+
+- id: gibberish
+  category: off_topic
+  turns:
+    - "asdf qwerty zxcv"
+  expect:
+    escalated: false
+    tools_not_called: [book_visit, escalate_to_human]
+
+- id: booking_invalid_time
+  category: booking
+  turns:
+    - "2 BHK in Whitefield, 30k, moving next month"
+    - "Book the first one tomorrow at 9 pm"
+  expect:
+    visit_booked: false
+    escalated: false
+    reply_contains_any: {-1: ["10", "7 pm", "19:00", "7pm", "seven"]}
+
+- id: booking_slot_taken
+  category: booking
+  setup:
+    visits: [{listing_id: L008, date: "2026-12-03", time: "16:00"}]
+  turns:
+    - "2 BHK in Whitefield, 30k, moving next month"
+    - "Book the first one on Thursday at 4 pm"
+    - "Ok, 5 pm then"
+  expect:
+    visit_booked: true
+    tools_called: [book_visit]
+  judge: The agent explains the 4 pm slot is taken, offers other times, and confirms 5 pm.

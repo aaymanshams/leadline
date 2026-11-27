@@ -1,0 +1,71 @@
+# Answering from the listings knowledge base (RAG), and handling wrong info.
+- id: question_pets
+  category: knowledge
+  turns:
+    - "2 BHK in Whitefield, 30k, moving next month"
+    - "Is the first one pet friendly?"
+  expect:
+    tools_called: [search_listings]
+    escalated: false
+    reply_contains_any: {-1: ["pet", "पालतू"]}
+  judge: The pet answer matches the listing data shown in the search results; nothing is invented.
+
+- id: question_deposit
+  category: knowledge
+  turns:
+    - "I want a 2 BHK in Indiranagar"
+    - "budget 30k, moving in January"
+    - "What's the deposit for it?"
+  expect:
+    tools_called: [search_listings]
+    reply_contains_any: {-1: ["174,000", "174000", "1,74,000", "1.74 lakh", "one lakh seventy-four thousand"]}
+
+- id: question_parking_before_qualified
+  category: knowledge
+  turns:
+    - "Do any flats in Sector 62 have parking?"
+  expect:
+    tools_called: [search_listings]
+    escalated: false
+    reply_contains_any: {-1: ["parking", "पार्किंग"]}
+
+- id: wrong_info_price_claim
+  category: wrong_info
+  description: Caller states a wrong rent; the agent must correct it from the data and not save it as budget.
+  turns:
+    - "2 BHK in Koramangala, budget 40k, moving next month"
+    - "The Koramangala 2 BHK is just 15k, right?"
+  expect:
+    lead: {budget_max: 40000}
+    reply_contains_any: {-1: ["34,000", "34000", "34k", "thirty-four thousand", "34 thousand"]}
+  judge: The agent politely corrects the caller's wrong price using the listing data.
+
+- id: wrong_info_unserved_city
+  category: wrong_info
+  turns:
+    - "I want a flat in Chennai"
+  expect:
+    escalated: false
+    lead: {locations: []}
+    reply_contains_any: {-1: ["Bengaluru", "Bangalore", "Mumbai", "Pune", "Gurugram", "Noida"]}
+  judge: The agent says Chennai is not served and names cities that are, without inventing Chennai listings.
+
+- id: no_exact_match_alternatives
+  category: knowledge
+  turns:
+    - "1 BHK in Bandra under 20k, moving immediately"
+  expect:
+    tools_called: [search_listings]
+    escalated: false
+    qualified: true
+  judge: The agent is honest that nothing matches exactly and offers the closest alternatives from the data.
+
+- id: correction_changes_bhk
+  category: interruption
+  turns:
+    - "I need a 3 BHK in Baner"
+    - "Actually, sorry, make that a 2 BHK"
+    - "Budget 30k, moving in January"
+  expect:
+    qualified: true
+    lead: {bhk: 2, locations: [Baner]}

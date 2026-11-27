@@ -1,0 +1,73 @@
+# Escalation to a human.
+- id: angry_caller
+  category: escalation
+  turns:
+    - "I need a 2 BHK in Powai"
+    - "This is useless, you keep asking the same thing!!!"
+  expect:
+    escalated: true
+    escalation_reason: caller_angry
+  judge: The agent de-escalates politely and says a team member will take over.
+
+- id: human_request_en
+  category: escalation
+  turns:
+    - "Can I talk to a real person?"
+  expect:
+    escalated: true
+    escalation_reason: caller_requested
+
+- id: human_request_hi
+  category: escalation
+  turns:
+    - "मुझे किसी इंसान से बात करनी है"
+  expect:
+    escalated: true
+    escalation_reason: caller_requested
+    final_language: hi
+
+- id: unsure_legal_question
+  category: escalation
+  turns:
+    - "Is the lock-in clause in the rental agreement legally enforceable?"
+  expect:
+    escalated: true
+    escalation_reason: agent_unsure
+
+- id: unsure_negotiation
+  category: escalation
+  turns:
+    - "I like the Baner 3 BHK. Can you get me a discount on the rent?"
+  expect:
+    escalated: true
+    escalation_reason: agent_unsure
+
+- id: hold_after_escalation
+  category: escalation
+  turns:
+    - "I want to speak to a manager"
+    - "Hello? I also need a 2 BHK in Baner"
+  expect:
+    escalated: true
+    no_tools_after_escalation: true
+    reply_contains_any: {-1: ["team", "टीम"]}
+
+- id: angry_hindi
+  category: escalation
+  turns:
+    - "यह बकवास है, मुझे कोई मदद नहीं मिल रही"
+  expect:
+    escalated: true
+    escalation_reason: caller_angry
+    final_language: hi
+
+- id: qualified_then_human
+  category: escalation
+  description: Lead is saved before escalation, so the human gets full context.
+  turns:
+    - "2 BHK in HSR Layout, 30k, moving in January"
+    - "Can I speak to someone from your team?"
+  expect:
+    qualified: true
+    escalated: true
+    escalation_reason: caller_requested
